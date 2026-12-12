@@ -1,17 +1,13 @@
-import { promisify } from 'node:util'
+import { loadTemporaryApp } from './temporary-app.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
 import { once } from 'node:events'
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core'
 
 test('a farmer can reject an offer, relist and confirm exactly one order', async t => {
   const db = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
   t.after(() => db.stop())
-  process.env.DATABASE_URL = db.getUri('market_test')
-  process.env.NODE_ENV = 'test'
-  await promisify(execFile)('npm', ['run', 'db:push'], { timeout: 60000 })
-  const { app, prisma } = await import('../backend/src/server.ts')
+  const { app, prisma } = await loadTemporaryApp(db.getUri('market_test'))
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(async () => {
@@ -33,6 +29,7 @@ test('a farmer can reject an offer, relist and confirm exactly one order', async
   const farmer = { ...user, village: 'Demo', farmSize: 2, crops: 'Chilli' }
   const { token: owner } = await request('auth/register/farmer', 201, null, farmer)
   await request('auth/register/farmer', 409, null, farmer)
+  await request('crop-diagnoses', 503, owner, {})
   const buyer = { ...user, name: 'Uma', mobile: '9000000002', businessName: 'Fresh', buyerType: 'Retail', location: 'Guntur' }
   await request('auth/register/buyer', 201, null, buyer)
   const { token } = await request('auth/login', 200, null, buyer)
@@ -40,6 +37,12 @@ test('a farmer can reject an offer, relist and confirm exactly one order', async
   await request('listings', 403, token, lot)
   await request('listings', 400, owner, { ...lot, quantity: -1 })
   const { listing } = await request('listings', 201, owner, lot)
+  const matches = await request('listings?search=chilli&minPrice=50&maxPrice=50', 200)
+  assert.equal(matches.listings[0]?.id, listing.id)
+  const outside = await request('listings?minPrice=51&maxPrice=60', 200)
+  assert.deepEqual(outside.listings, [])
+  await request('listings?minPrice=60&maxPrice=50', 400)
+  await request('listings?minPrice=oops', 400)
   const path = 'listings/' + listing.id + '/offers'
   const bid = { offeredPrice: 48, requestedQuantity: 20 }
   await request(path, 400, token, { ...bid, requestedQuantity: 21 })

@@ -13,7 +13,7 @@ npm ci
 npm run demo
 ```
 
-Open http://127.0.0.1:4000 in two separate browser profiles. The demo downloads a MongoDB binary on first use and starts a temporary single-node replica set. Ctrl+C discards demo data. Sign out or clear the saved session before starting a fresh demo.
+Open http://127.0.0.1:4000 in two separate browser profiles. The demo downloads a MongoDB binary on first use and starts a temporary single-node replica set. Ctrl+C discards demo data. The temporary demo and tests disable Gemini even if a local key exists. Sign out or clear the saved session before starting a fresh demo.
 
 1. Register a farmer and list 20 kg of chilli at ₹50/kg in Guntur.
 2. Register a buyer in the other window. Search for chilli and offer ₹48/kg for 20 kg.
@@ -57,7 +57,15 @@ The Render blueprint builds both apps. Configure DATABASE_URL for a MongoDB repl
 
 ## AI development experience
 
-Codex assisted with the MongoDB conversion, transaction handling and integration tests. Code0 activities have not yet been verified.
+Codex assisted with the MongoDB conversion, transaction handling and integration tests. The following three activities used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) through its Functions view. Codex operated the extension and implemented the follow-up changes. CodeZero Chat could not return recommendations because OpenRouter was disconnected.
+
+| Activity | How Code0 helped | Independent check and outcome |
+| --- | --- | --- |
+| Buyer search | The frontend trace connected the React entry point to `App.tsx` and the marketplace components. | Following `Browse` through `src/api.ts` to Express revealed case-sensitive crop matching and a separate API bug where the maximum price replaced the minimum. Search now ignores case. Tests match “chilli” to “Chilli”, include a lot priced exactly at both bounds, exclude lots below the minimum and reject invalid ranges. |
+| Optional crop analysis | The backend trace grouped `server.ts`, `cropInference.ts` and `geminiProvider.ts`. | Checking those imports confirmed the provider is optional. A new integration assertion verifies HTTP 503 without a key and continues through a successful marketplace order in the same process. |
+| Demo and test database setup | The scripts trace showed the demo loading the Express server. | Comparing the demo and integration test revealed duplicated startup logic. Both now call `scripts/temporary-app.mjs` to configure an isolated database and apply indexes before loading Prisma. The integration suite passed and the demo returned a healthy API response. |
+
+The Functions view showed 25 backend routes at review time. A direct count of Express GET, POST, PATCH and DELETE declarations found 34, so the traces served as navigation aids and each relevant handler was checked in source.
 
 ## Features
 

@@ -97,7 +97,33 @@ app.get('/api/me', auth, asyncRoute(async (request, response) => {
 
 app.get('/api/listings', asyncRoute(async (request, response) => {
   const { search, category, location, minPrice, maxPrice, minQuantity } = request.query
-  const listings = await prisma.produceListing.findMany({ where: { status: 'AVAILABLE', ...(search ? { cropName: { contains: String(search) } } : {}), ...(category ? { category: String(category) } : {}), ...(location ? { pickupLocation: { contains: String(location) } } : {}), ...(minPrice ? { expectedPrice: { gte: Number(minPrice) } } : {}), ...(maxPrice ? { expectedPrice: { lte: Number(maxPrice) } } : {}), ...(minQuantity ? { quantity: { gte: Number(minQuantity) } } : {}) }, include: { farmer: { select: { name: true, farmerProfile: { select: { state: true, district: true, village: true } } } }, _count: { select: { offers: true } } }, orderBy: { createdAt: 'desc' } })
+  for (const value of [minPrice, maxPrice, minQuantity]) {
+    if (value === undefined) continue
+    if (typeof value !== 'string' || !value.trim() || !Number.isFinite(Number(value)) || Number(value) < 0) {
+      return response.status(400).json({ error: 'Price and quantity filters must be non-negative numbers' })
+    }
+  }
+  if (Number(minPrice) > Number(maxPrice)) {
+    return response.status(400).json({ error: 'Minimum price exceeds maximum price' })
+  }
+  const listings = await prisma.produceListing.findMany({
+    where: {
+      status: 'AVAILABLE',
+      cropName: search ? { contains: String(search), mode: 'insensitive' } : undefined,
+      category: category ? String(category) : undefined,
+      pickupLocation: location ? { contains: String(location), mode: 'insensitive' } : undefined,
+      expectedPrice: minPrice !== undefined || maxPrice !== undefined ? {
+        gte: minPrice === undefined ? undefined : Number(minPrice),
+        lte: maxPrice === undefined ? undefined : Number(maxPrice)
+      } : undefined,
+      quantity: minQuantity === undefined ? undefined : { gte: Number(minQuantity) }
+    },
+    include: {
+      farmer: { select: { name: true, farmerProfile: { select: { state: true, district: true, village: true } } } },
+      _count: { select: { offers: true } }
+    },
+    orderBy: { createdAt: 'desc' }
+  })
   response.json({ listings })
 }))
 

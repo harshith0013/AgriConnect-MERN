@@ -1,21 +1,22 @@
 services:
   - type: web
-    name: agric-connect
+    name: agriconnect-mern-0013
     runtime: node
     plan: free
-    buildCommand: npm ci && npx prisma generate && npm run build:api && npm run build
+    healthCheckPath: /api/health
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build:api && npm run build
     startCommand: npm run db:push && npm start
     envVars:
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
         generateValue: true
-      - key: CLIENT_ORIGIN
-        value: https://agric-connect.onrender.com
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
       - key: CROP_UPLOAD_DIR
         value: private-uploads
-      - key: GEMINI_API_KEY
-        sync: false
       - key: GEMINI_MODEL
         value: gemini-3.7-flash
       - key: MARKET_DATA_MODE

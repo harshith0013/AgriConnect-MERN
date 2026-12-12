@@ -13,7 +13,6 @@
     "lint": "oxlint",
     "test:voice": "node --import tsx --test src/voice/voice.test.ts",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev --name init",
     "preview": "vite preview",
     "db:push": "prisma db push --skip-generate && node scripts/indexes.mjs",
     "test": "node --import tsx --test src/voice/voice.test.ts backend/src/geminiProvider.test.ts scripts/marketplace.test.mjs",

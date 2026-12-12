@@ -20,6 +20,18 @@ Open http://127.0.0.1:4000 in two separate browser profiles. The demo downloads 
 3. Refresh the farmer dashboard and reject the offer. The listing becomes available again.
 4. Submit another offer and accept it as the farmer. Open Orders in each account to see the same agreement.
 
+## Marketplace walkthrough
+
+These screens use sample accounts and produce from an isolated MongoDB replica set.
+
+| Farmer dashboard | Buyer search |
+| --- | --- |
+| [![Farmer dashboard with listings and tools](docs/farmer.png)](docs/farmer.png) | [![Buyer marketplace with available crops](docs/buyer.png)](docs/buyer.png) |
+
+The farmer reviews the buyer’s name, crop, quantity and bid before accepting or rejecting the offer. Only the farmer sees these controls.
+
+![Farmer reviewing a pending chilli offer](docs/offer.png)
+
 ## Architecture
 
 The React and TypeScript PWA calls Express 5 on Node.js through `/api`. Express verifies JWTs, roles and ownership. Prisma stores documents in MongoDB with string IDs mapped to `_id`. Offer creation and resolution run in transactions, so a replica set is required. A partial unique index permits multiple accounts without an email while enforcing uniqueness for supplied emails.
@@ -53,7 +65,12 @@ The marketplace test uses an isolated MongoDB replica set. It checks registratio
 
 ## Deployment
 
-The Render blueprint builds both apps. Configure DATABASE_URL for a MongoDB replica set, set CLIENT_ORIGIN to your service URL and use a generated JWT_SECRET. Private uploads need persistent storage to survive redeploys. Run `npm run db:push` against the intended database before starting the built service with `npm start`.
+The [Render blueprint](render.yaml) builds the React client and Express API together. Both use the same origin. The service generates a JWT secret and starts in production mode.
+
+1. Use a dedicated MongoDB Atlas database and a database user scoped to that database. Allow the service’s outbound addresses in Atlas Network Access.
+2. Create a Render Blueprint from this repository’s main branch. Supply the Atlas driver URI as the secret `DATABASE_URL`. Include the database name before the query string, for example `mongodb+srv://USER:PASSWORD@HOST/agriconnect?retryWrites=true&w=majority`. URL-encode credentials and never commit the real URI.
+3. Startup applies Prisma indexes and the partial email index. The health check at `/api/health` pings MongoDB and returns HTTP 503 if the database is unavailable.
+4. For optional image review, configure `GEMINI_API_KEY` separately. Private image files need persistent storage to survive redeploys.
 
 ## AI development experience
 
@@ -75,7 +92,14 @@ CodeZero Chat used a free OpenRouter model to review the Express routes, MongoDB
 - Two buyers can omit email. With different mobile numbers and the same supplied email, the second registration returns HTTP 409 and leaves no extra user document.
 - After rejection, the listing detail returns `AVAILABLE`, the stored offer is `REJECTED` and the database contains zero orders. A later acceptance creates exactly one order.
 
-All nine tests passed, including the three marketplace subtests.
+All nine tests passed, including the three marketplace subtests. [Review the test changes made after the CodeZero session](https://github.com/harshith0013/AgriConnect-MERN/commit/222a4ab).
+
+<details>
+<summary>CodeZero Chat review prompt</summary>
+
+> Read-only review. Inspect only backend/src/server.ts, scripts/marketplace.test.mjs and scripts/indexes.mjs. Suggest three specific missing integration test cases for listing filters, optional user email uniqueness and offer rejection. Give expected HTTP results and database checks in under 160 words. No edits or secrets.
+
+</details>
 
 ## Features
 
@@ -110,7 +134,7 @@ All nine tests passed, including the three marketplace subtests.
 - Private local image storage outside the public web directory
 - Modular Gemini inference provider with low-confidence handling
 - KVK/agricultural-expert escalation guidance
-- PWA shell and offline indicator retained from Phase 1
+- PWA shell and offline indicator
 
 ## Project structure
 
@@ -120,7 +144,7 @@ prisma/schema.prisma        MongoDB data model and relationships
 prisma/migrations/          Archived SQLite migrations (unused)
 src/App.tsx                 Role-aware screens and marketplace workflows
 src/api.ts                  Frontend API client and domain types
-src/i18n.ts                 Existing Phase 1 translations
+src/i18n.ts                 English and Telugu translations
 src/phase2Translations.ts   English and Telugu marketplace translations
 src/phase3Translations.ts   English and Telugu market-price translations
 src/marketPrices.tsx        Market comparison and proceeds calculator
@@ -180,7 +204,7 @@ Uploads are stored under a private server directory and are never exposed throug
 
 ## Provider and logistics data configuration
 
-The current approved Phase 4 mode uses clearly labeled sample facility and transport-provider data:
+The demo uses clearly labeled sample facility and transport-provider data:
 
 ```env
 LOGISTICS_DATA_MODE=sample
@@ -234,6 +258,6 @@ The service worker caches the application shell. Marketplace mutations require t
 4. Open **Transport Services** and search the sample provider directory.
 5. Submit a transport request and confirm it appears as `PENDING`.
 6. Cancel an eligible request and confirm it becomes `CANCELLED`.
-7. Open **Market Prices** and confirm Phase 3 remains available.
+7. Open **Market Prices** and check the sample price history.
 8. Switch to Telugu and repeat the logistics navigation.
 9. Verify the existing buyer, listing, offer, and order workflows remain available.

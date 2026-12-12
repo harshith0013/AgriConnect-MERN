@@ -17,6 +17,9 @@ import { createVoiceProvider, type VoiceLanguage } from './voiceProvider.js'
 const prisma = new PrismaClient()
 const app = express()
 const port = Number(process.env.PORT || 4000)
+if (process.env.NODE_ENV === 'production' && (process.env.JWT_SECRET?.trim().length ?? 0) < 32) {
+  throw new Error('Set JWT_SECRET to a random value of at least 32 characters')
+}
 const jwtSecret = process.env.JWT_SECRET || 'development-only-secret'
 const privateUploadDir = path.resolve(process.env.CROP_UPLOAD_DIR || 'private-uploads')
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (_request, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) })
@@ -56,7 +59,14 @@ const voiceRateLimit = (request: AuthRequest, response: Response, next: NextFunc
 }
 const publicUser = (user: { id: string; role: string; name: string; mobile: string; email: string | null; language: string }) => ({ id: user.id, role: user.role, name: user.name, mobile: user.mobile, email: user.email, language: user.language })
 
-app.get('/api/health', (_request, response) => response.json({ ok: true, service: 'agriconnect-api' }))
+app.get('/api/health', async (_request, response) => {
+  try {
+    await prisma.$runCommandRaw({ ping: 1 })
+    response.json({ ok: true, service: 'agriconnect-api' })
+  } catch {
+    response.status(503).json({ ok: false, service: 'agriconnect-api' })
+  }
+})
 
 app.post('/api/voice/tts', auth, voiceRateLimit, asyncRoute(async (request, response) => {
   const text = typeof request.body.text === 'string' ? request.body.text.trim() : ''

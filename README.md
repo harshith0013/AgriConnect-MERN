@@ -57,7 +57,7 @@ The Render blueprint builds both apps. Configure DATABASE_URL for a MongoDB repl
 
 ## AI development experience
 
-Codex assisted with the MongoDB conversion, transaction handling and integration tests. The following three activities used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) through its Functions view. Codex operated the extension and implemented the follow-up changes. CodeZero Chat could not return recommendations because OpenRouter was disconnected.
+Codex assisted with the MongoDB conversion, transaction handling and integration tests. The following three activities used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) through its Functions view. Codex operated the extension and implemented the follow-up changes.
 
 | Activity | How Code0 helped | Independent check and outcome |
 | --- | --- | --- |
@@ -66,6 +66,16 @@ Codex assisted with the MongoDB conversion, transaction handling and integration
 | Demo and test database setup | The scripts trace showed the demo loading the Express server. | Comparing the demo and integration test revealed duplicated startup logic. Both now call `scripts/temporary-app.mjs` to configure an isolated database and apply indexes before loading Prisma. The integration suite passed and the demo returned a healthy API response. |
 
 The Functions view showed 25 backend routes at review time. A direct count of Express GET, POST, PATCH and DELETE declarations found 34, so the traces served as navigation aids and each relevant handler was checked in source.
+
+### Fourth activity — integration test review with CodeZero Chat
+
+CodeZero Chat used a free OpenRouter model to review the Express routes, MongoDB index setup and marketplace tests. It suggested checking combined filters, optional email uniqueness and the state after rejecting an offer. The existing test already covered invalid price ranges and relisting. Codex expanded [the integration suite](scripts/marketplace.test.mjs) to check the remaining behavior against a temporary MongoDB replica set.
+
+- Search and category must both match. A listing priced at ₹50 matches an inclusive ₹50–₹50 range and falls outside ranges ending at ₹49 or starting at ₹51.
+- Two buyers can omit email. With different mobile numbers and the same supplied email, the second registration returns HTTP 409 and leaves no extra user document.
+- After rejection, the listing detail returns `AVAILABLE`, the stored offer is `REJECTED` and the database contains zero orders. A later acceptance creates exactly one order.
+
+All nine tests passed, including the three marketplace subtests.
 
 ## Features
 

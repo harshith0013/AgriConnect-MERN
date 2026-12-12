@@ -32,23 +32,48 @@ test('a farmer can reject an offer, relist and confirm exactly one order', async
   await request('crop-diagnoses', 503, owner, {})
   const buyer = { ...user, name: 'Uma', mobile: '9000000002', businessName: 'Fresh', buyerType: 'Retail', location: 'Guntur' }
   await request('auth/register/buyer', 201, null, buyer)
+  await t.test('only supplied emails must be unique across buyers', async () => {
+    await request('auth/register/buyer', 201, null, { ...buyer, mobile: '9000000003' })
+    const email = 'buyer@example.test'
+    await request('auth/register/buyer', 201, null, { ...buyer, mobile: '9000000004', email })
+    await request('auth/register/buyer', 409, null, { ...buyer, mobile: '9000000005', email })
+    assert.equal(await prisma.user.count({ where: { email } }), 1)
+    assert.equal(await prisma.user.count({ where: { mobile: '9000000005' } }), 0)
+  })
   const { token } = await request('auth/login', 200, null, buyer)
   const lot = { cropName: 'Chilli', category: 'Vegetables', quantity: 20, unit: 'kg', expectedPrice: 50, availabilityDate: '2027-01-01', pickupLocation: 'Guntur' }
   await request('listings', 403, token, lot)
   await request('listings', 400, owner, { ...lot, quantity: -1 })
   const { listing } = await request('listings', 201, owner, lot)
-  const matches = await request('listings?search=chilli&minPrice=50&maxPrice=50', 200)
-  assert.equal(matches.listings[0]?.id, listing.id)
-  const outside = await request('listings?minPrice=51&maxPrice=60', 200)
-  assert.deepEqual(outside.listings, [])
-  await request('listings?minPrice=60&maxPrice=50', 400)
-  await request('listings?minPrice=oops', 400)
+  await t.test('search, category and inclusive price limits all apply together', async () => {
+    const query = 'listings?search=chilli&category=Vegetables&minPrice=50&maxPrice=50'
+    const matches = await request(query, 200)
+    assert.deepEqual(matches.listings.map(item => item.id), [listing.id])
+    for (const miss of [
+      query.replace('Vegetables', 'Fruit'),
+      query.replace('chilli', 'tomato'),
+      'listings?minPrice=51&maxPrice=60',
+      'listings?minPrice=30&maxPrice=49'
+    ]) {
+      assert.deepEqual((await request(miss, 200)).listings, [])
+    }
+    const invalid = await request('listings?minPrice=60&maxPrice=50', 400)
+    assert.equal(invalid.error, 'Minimum price exceeds maximum price')
+    await request('listings?minPrice=oops', 400)
+  })
   const path = 'listings/' + listing.id + '/offers'
   const bid = { offeredPrice: 48, requestedQuantity: 20 }
   await request(path, 400, token, { ...bid, requestedQuantity: 21 })
   const first = await request(path, 201, token, bid)
   await request('offers/' + first.offer.id + '/status', 200, owner, { status: 'REJECTED' }, 'PATCH')
-  assert.equal((await request('listings', 200)).listings[0].id, listing.id)
+  await t.test('rejection restores availability without creating an order', async () => {
+    const detail = await request('listings/' + listing.id, 200)
+    assert.equal(detail.listing.status, 'AVAILABLE')
+    assert.equal((await request('listings', 200)).listings[0].id, listing.id)
+    const rejected = await prisma.offer.findUniqueOrThrow({ where: { id: first.offer.id } })
+    assert.equal(rejected.status, 'REJECTED')
+    assert.equal(await prisma.order.count(), 0)
+  })
   const second = await request(path, 201, token, bid)
   const resolve = 'offers/' + second.offer.id + '/status'
   await request(resolve, 200, owner, { status: 'ACCEPTED' }, 'PATCH')
